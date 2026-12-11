@@ -1,0 +1,7 @@
+# Table Eye — per avviare il coach, i test e la valutazione
+# (per riaddestrare il classificatore su Colab: classifier/requirements.txt)
+numpy
+opencv-python
+mss
+tensorflow>=2.15
+pytest
