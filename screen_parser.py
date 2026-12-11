@@ -1,0 +1,303 @@
+"""Persona 3 — Screen Parser & Estrazione Carte per Table Eye.
+
+Interfaccia concordata (README & evaluate.py):
+    estrai_crops_tavolo(img_path_o_frame) -> tuple[list[np.ndarray], np.ndarray]
+
+    Accetta un percorso immagine (str / Path) oppure un frame BGR (np.ndarray).
+    Ritorna `(crops_giocatore, crop_banco)` dove ogni crop è il ritaglio
+    dell'angolo in alto a sinistra della carta (valore + seme), ordinati da
+    sinistra a destra per il giocatore.
+
+Funzioni aggiuntive per l'overlay live:
+    trova_carte(img)      -> lista di box (x, y, w, h), anche carte sovrapposte
+    separa(box, H)        -> (box_banco, box_giocatore) ordinati da sinistra a destra
+    raggruppa_mani(box)   -> divide le carte del giocatore in mani (dopo uno Split)
+    angolo(img, box)      -> ritaglio dell'angolo in alto a sinistra
+    Classificatore        -> usa classifica() della Persona 1 se presente,
+                             altrimenti fallback template matching su templates/
+"""
+
+from __future__ import annotations
+
+import glob
+import importlib
+import os
+from pathlib import Path
+from typing import Any, Callable
+
+import cv2
+import numpy as np
+
+from strategia import ETICHETTE
+
+ASPETTO = 0.714  # larghezza / altezza di una carta standard
+CLASSI = set(ETICHETTE)
+CLASSIFIER_CANDIDATI = ("classificatore", "classifier", "modello")
+
+
+def carica_frame(img_path_o_frame: str | os.PathLike[str] | np.ndarray) -> np.ndarray:
+    """Carica un'immagine BGR da percorso oppure valida un frame numpy già in memoria."""
+    if isinstance(img_path_o_frame, np.ndarray):
+        if img_path_o_frame.size == 0:
+            raise ValueError("Frame immagine vuoto")
+        if img_path_o_frame.ndim == 2:
+            return cv2.cvtColor(img_path_o_frame, cv2.COLOR_GRAY2BGR)
+        if img_path_o_frame.ndim == 3 and img_path_o_frame.shape[2] == 4:
+            return cv2.cvtColor(img_path_o_frame, cv2.COLOR_BGRA2BGR)
+        return img_path_o_frame
+
+    percorso = str(Path(img_path_o_frame))
+    img = cv2.imread(percorso, cv2.IMREAD_COLOR)
+    if img is None:
+        raise FileNotFoundError(f"Impossibile leggere l'immagine: {percorso}")
+    return img
+
+
+def maschera_bianco(img: np.ndarray) -> np.ndarray:
+    """Isola le superfici bianche delle carte sul tavolo da gioco."""
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    m = cv2.inRange(hsv, (0, 0, 185), (180, 60, 255))  # poco saturo, molto chiaro
+    return cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+
+
+def _ha_inchiostro(img: np.ndarray, x: int, y: int, w: int, h: int) -> bool:
+    """Una carta ha simboli: contiene pixel scuri o colorati in quantità ragionevole."""
+    zona = img[y : y + h, x : x + w]
+    hsv = cv2.cvtColor(zona, cv2.COLOR_BGR2HSV)
+    ink = ((hsv[:, :, 2] < 120) | (hsv[:, :, 1] > 100)).mean()
+    return bool(0.01 < ink < 0.6)
+
+
+def _bordi_sinistri(img: np.ndarray, x: int, y: int, w: int, h: int, cw: float) -> list[int]:
+    """Trova il bordo sinistro di ogni carta in un blocco di carte sovrapposte a ventaglio."""
+    g = cv2.cvtColor(img[y : y + h, x : x + w], cv2.COLOR_BGR2GRAY).astype(np.float32)
+    banda = g[int(h * 0.1) : int(h * 0.9)]
+    sx = np.abs(cv2.Sobel(banda, cv2.CV_32F, 1, 0, ksize=3))
+    forte = (sx > 40).mean(axis=0)  # un bordo di carta è una linea verticale lunga
+    bordi = [0]
+    min_dist = cw * 0.12
+    for cx in np.argsort(-forte):
+        if forte[cx] < 0.5:
+            break
+        if cx > w - cw * 0.85 + min_dist:  # oltre l'ultima carta
+            continue
+        if all(abs(int(cx) - b) > min_dist for b in bordi):
+            bordi.append(int(cx))
+    ultimo = int(w - cw)
+    if ultimo > 0 and all(abs(ultimo - b) > min_dist for b in bordi):
+        bordi.append(ultimo)
+    return sorted(x + b for b in bordi)
+
+
+def trova_carte(img: np.ndarray, area_min: float = 0.002) -> list[tuple[int, int, int, int]]:
+    """Individua tutte le carte scoperte nel frame come bounding box (x, y, w, h)."""
+    H, W = img.shape[:2]
+    cnts, _ = cv2.findContours(maschera_bianco(img), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    candidati: list[tuple[int, int, int, int]] = []
+    for c in cnts:
+        x, y, w, h = cv2.boundingRect(c)
+        if w * h < area_min * W * H or h < 25 or h > 0.9 * H:
+            continue
+        if cv2.contourArea(c) < 0.6 * w * h:  # le carte sono rettangoli pieni
+            continue
+        if not _ha_inchiostro(img, x, y, w, h):
+            continue
+        candidati.append((x, y, w, h))
+
+    if not candidati:
+        return []
+
+    # Tutte le carte hanno circa la stessa altezza: scarta pulsanti/scritte fuori misura
+    h_rif = float(np.median([b[3] for b in candidati]))
+    carte: list[tuple[int, int, int, int]] = []
+    for x, y, w, h in candidati:
+        if not 0.7 * h_rif <= h <= 1.3 * h_rif:
+            continue
+        r = w / h
+        cw = ASPETTO * h
+        if 0.18 <= r <= 0.95:  # carta singola (anche coperta in parte dalla carta girata del banco)
+            carte.append((x, y, w, h))
+        elif r > 0.95:  # carte sovrapposte a ventaglio
+            for xs in _bordi_sinistri(img, x, y, w, h, cw):
+                carte.append((xs, y, int(min(cw, x + w - xs)), h))
+    return carte
+
+
+def separa(
+    carte: list[tuple[int, int, int, int]], H: int
+) -> tuple[list[tuple[int, int, int, int]], list[tuple[int, int, int, int]]]:
+    """Separa le carte del banco (metà superiore) da quelle del giocatore (metà inferiore)."""
+    banco = sorted([c for c in carte if c[1] + c[3] / 2 < H / 2], key=lambda c: c[0])
+    giocatore = sorted([c for c in carte if c[1] + c[3] / 2 >= H / 2], key=lambda c: c[0])
+    return banco, giocatore
+
+
+def raggruppa_mani(
+    box: list[tuple[int, int, int, int]]
+) -> list[list[tuple[int, int, int, int]]]:
+    """Dopo uno Split le mani sono separate da uno spazio vuoto: le divide in gruppi."""
+    mani: list[list[tuple[int, int, int, int]]] = []
+    for b in box:
+        if mani:
+            p = mani[-1][-1]
+            spazio = b[0] - (p[0] + ASPETTO * p[3])
+            if spazio <= 0.1 * ASPETTO * p[3]:
+                mani[-1].append(b)
+                continue
+        mani.append([b])
+    return mani
+
+
+def angolo(img: np.ndarray, box: tuple[int, int, int, int]) -> np.ndarray:
+    """Ritaglia l'angolo in alto a sinistra della carta (valore e seme sempre visibili)."""
+    x, y, w, h = box
+    cw = ASPETTO * h
+    y1, y2 = max(0, y + int(h * 0.02)), min(img.shape[0], y + int(h * 0.30))
+    x1, x2 = max(0, x + int(cw * 0.02)), min(img.shape[1], x + int(min(cw * 0.24, w)))
+    return img[y1:y2, x1:x2].copy()
+
+
+def estrai_crops_tavolo(
+    img_path_o_frame: str | os.PathLike[str] | np.ndarray,
+) -> tuple[list[np.ndarray], np.ndarray]:
+    """Interfaccia ufficiale Persona 3 per valutazione E2E e pipeline.
+
+    Ritorna `(crops_giocatore, crop_banco)` con i ritagli dell'angolo in alto
+    a sinistra delle carte del giocatore (da sinistra a destra) e della carta
+    scoperta del banco. Solleva `ValueError` se non trova la carta del banco
+    o le carte del giocatore.
+    """
+    img = carica_frame(img_path_o_frame)
+    box_banco, box_giocatore = separa(trova_carte(img), img.shape[0])
+    if not box_banco:
+        raise ValueError("Nessuna carta del banco rilevata nell'immagine")
+    if not box_giocatore:
+        raise ValueError("Nessuna carta del giocatore rilevata nell'immagine")
+
+    crops_giocatore = [angolo(img, b) for b in box_giocatore]
+    crop_banco = angolo(img, box_banco[0])
+    return crops_giocatore, crop_banco
+
+
+def _prep(a: np.ndarray) -> np.ndarray:
+    """Binarizza l'angolo e ritaglia stretto sul simbolo per il fallback a template."""
+    g = cv2.cvtColor(a, cv2.COLOR_BGR2GRAY) if a.ndim == 3 else a
+    g = cv2.resize(g, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+    _, b = cv2.threshold(g, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(b)
+    H, W = b.shape
+    keep = np.zeros_like(b)
+    for i in range(1, n):
+        x, y, w, h, area = st[i]
+        tocca = x == 0 or y == 0 or x + w >= W or y + h >= H
+        if area >= 0.002 * H * W and not (tocca and (h > 0.8 * H or w > 0.8 * W)):
+            keep[lab == i] = 255
+    pts = cv2.findNonZero(keep)
+    if pts is not None:
+        x, y, w, h = cv2.boundingRect(pts)
+        keep = keep[y : y + h, x : x + w]
+        lato = max(w, h)
+        q = np.zeros((lato, lato), np.uint8)
+        q[(lato - h) // 2 : (lato - h) // 2 + h, (lato - w) // 2 : (lato - w) // 2 + w] = keep
+        keep = q
+    return cv2.resize(keep, (40, 40), interpolation=cv2.INTER_AREA)
+
+
+def normalizza(etichetta: Any) -> str | None:
+    """Converte l'etichetta di un classificatore nelle 10 classi concordate."""
+    if etichetta is None:
+        return None
+    s = str(etichetta).strip().upper()
+    if s in ("J", "Q", "K", "T"):
+        return "10"
+    if s in ("1", "11", "ACE", "ASSO"):
+        return "A"
+    return s if s in CLASSI else None
+
+
+def _carica_classifica_p1() -> Callable[[np.ndarray], str] | None:
+    """Cerca automaticamente `classifica(crop_img)` nei moduli candidati della Persona 1."""
+    for nome in CLASSIFIER_CANDIDATI:
+        try:
+            mod = importlib.import_module(nome)
+            fn = getattr(mod, "classifica", None)
+            if callable(fn):
+                return fn
+        except ImportError:
+            continue
+    return None
+
+
+class Classificatore:
+    """Wrapper per l'overlay: usa Persona 1 (`classifica`) o fallback template matching."""
+
+    def __init__(
+        self,
+        cartella_template: str | os.PathLike[str] | None = None,
+        soglia: float = 0.78,
+        margine: float = 0.08,
+        classifica_fn: Callable[[np.ndarray], str] | None = None,
+    ):
+        self.f = classifica_fn if classifica_fn is not None else _carica_classifica_p1()
+        self.soglia, self.margine = soglia, margine
+        self.template: list[tuple[str, np.ndarray]] = []
+        if cartella_template:
+            for p in glob.glob(os.path.join(str(cartella_template), "*.png")):
+                img = cv2.imread(p)
+                lab = normalizza(os.path.basename(p).split("_")[0])
+                if img is not None and lab:
+                    self.template.append((lab, _prep(img)))
+
+    @property
+    def pronto(self) -> bool:
+        return self.f is not None or bool(self.template)
+
+    def __call__(self, angolo_img: np.ndarray | None) -> str | None:
+        if angolo_img is None or angolo_img.size == 0 or min(angolo_img.shape[:2]) < 4:
+            return None
+        if self.f is not None:
+            return normalizza(self.f(angolo_img))
+        q = _prep(angolo_img)
+        migliori: dict[str, float] = {}
+        for l, t in self.template:
+            s = float(cv2.matchTemplate(q, t, cv2.TM_CCOEFF_NORMED)[0][0])
+            migliori[l] = max(s, migliori.get(l, -1.0))
+        if not migliori:
+            return None
+        ordinati = sorted(migliori.items(), key=lambda kv: -kv[1])
+        lab, best = ordinati[0]
+        secondo = ordinati[1][1] if len(ordinati) > 1 else -1.0
+        return lab if best >= self.soglia and best - secondo >= self.margine else None
+
+
+class Lettura:
+    """Risultato strutturato della lettura di un frame per l'overlay."""
+
+    def __init__(
+        self,
+        mani: list[list[str | None]],
+        banco: str | None,
+        box_banco: list[tuple[int, int, int, int]],
+        box_giocatore: list[tuple[int, int, int, int]],
+    ):
+        self.mani = mani
+        self.banco = banco
+        self.box_banco = box_banco
+        self.box_giocatore = box_giocatore
+
+    @property
+    def incerta(self) -> bool:
+        return any(l is None for m in self.mani for l in m)
+
+    @property
+    def firma(self) -> tuple[tuple[tuple[str | None, ...], ...], str | None]:
+        return tuple(tuple(m) for m in self.mani), self.banco
+
+
+def leggi_tavolo(img: np.ndarray, clf: Callable[[np.ndarray], str | None]) -> Lettura:
+    """Estrae e classifica tutte le mani del giocatore e la carta scoperta del banco."""
+    banco, gioc = separa(trova_carte(img), img.shape[0])
+    mani = [[clf(angolo(img, b)) for b in m] for m in raggruppa_mani(gioc)]
+    mani = [m for m in mani if any(m)]  # gruppi senza nessuna carta riconosciuta = non carte
+    lb = [l for l in (clf(angolo(img, b)) for b in banco) if l]
+    return Lettura(mani, lb[0] if lb else None, banco, gioc)
