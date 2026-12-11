@@ -1,0 +1,9 @@
+{
+  "regole_tavolo": {
+    "gioco": "DA COMPILARE (nome sito/app online concordato con P3)",
+    "mazzi": 6,
+    "banco_pesca_soft17": false,
+    "raddoppio_dopo_split": true
+  },
+  "campioni": []
+}
