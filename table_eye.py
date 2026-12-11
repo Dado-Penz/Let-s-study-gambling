@@ -199,8 +199,10 @@ class Overlay:
         fps: float = 5.0,
         debug: bool = False,
         regole: Regole = REGOLE_DEFAULT,
+        cartella_salvataggio: str | None = None,
     ):
         self.reg, self.clf, self.debug, self.regole = regione, clf, debug, regole
+        self.cartella_salvataggio = cartella_salvataggio
         self.intervallo = max(50, int(1000 / fps))
         self.sct = MSS()
         self.mostrata: Any = None
@@ -291,9 +293,13 @@ class Overlay:
             if self.conta >= STABILE and firma != self.mostrata:
                 self.mostrata = firma
                 self.aggiorna_ui(lettura)
+                if self.debug and (lettura.mani or lettura.banco):
+                    print(f"[Table Eye] Giocatore: {lettura.mani} | Banco: {lettura.banco}")
             if self.debug:
-                cv2.imshow("Table Eye debug", disegna_debug(img, lettura))
-                cv2.waitKey(1)
+                cv2.imshow("Table Eye debug (premi S per salvare gli angoli)", disegna_debug(img, lettura))
+                tasto = cv2.waitKey(1) & 0xFF
+                if tasto in (ord("s"), ord("S")) and self.cartella_salvataggio:
+                    salva_angoli(img, self.cartella_salvataggio, self.clf)
         except Exception as e:
             print("Errore nel frame:", e)
         self.root.after(self.intervallo, self.ciclo)
@@ -309,15 +315,20 @@ class Overlay:
         self.root.destroy()
 
 
-def salva_angoli(img: np.ndarray, cartella: str) -> None:
+def salva_angoli(img: np.ndarray, cartella: str, clf: Callable[[np.ndarray], str | None] | None = None) -> None:
     os.makedirs(cartella, exist_ok=True)
     banco, gioc = separa(trova_carte(img), img.shape[0])
     if not banco and not gioc:
         print("Nessuna carta trovata nella zona.")
-    for i, b in enumerate(banco + gioc):
-        p = os.path.join(cartella, f"angolo_{int(time.time() * 1000)}_{i}.png")
-        cv2.imwrite(p, angolo(img, b))
-        print("Salvato", p, "-> rinominalo tipo '7_cuori.png' e mettilo in templates/")
+        return
+    ts = int(time.time() * 1000)
+    for ruolo, lista in (("banco", banco), ("giocatore", gioc)):
+        for i, b in enumerate(lista):
+            crop = angolo(img, b)
+            pred = (clf(crop) if clf is not None else None) or "incerta"
+            p = os.path.join(cartella, f"{pred}_{ruolo}_{ts}_{i}.png")
+            cv2.imwrite(p, crop)
+            print(f"Salvato {p} (predizione modello: {pred})")
 
 
 def main() -> None:
@@ -343,7 +354,7 @@ def main() -> None:
         if img is None:
             sys.exit(f"Impossibile aprire {a.immagine}")
         if a.salva_angoli:
-            salva_angoli(img, a.salva_angoli)
+            salva_angoli(img, a.salva_angoli, clf)
             return
         lettura = leggi_tavolo(img, clf)
         print(f"Carte trovate: banco {len(lettura.box_banco)}, giocatore {len(lettura.box_giocatore)}")
@@ -360,12 +371,12 @@ def main() -> None:
         with open(CONFIG, encoding="utf-8") as f:
             reg = json.load(f)
 
-    if a.salva_angoli:
+    if a.salva_angoli and not a.debug:
         with MSS() as s:
-            salva_angoli(grab(s, reg), a.salva_angoli)
+            salva_angoli(grab(s, reg), a.salva_angoli, clf)
             return
 
-    Overlay(reg, clf, a.fps, a.debug).avvia()
+    Overlay(reg, clf, a.fps, a.debug, cartella_salvataggio=a.salva_angoli or os.path.join(QUI, "angoli_salvati")).avvia()
 
 
 if __name__ == "__main__":

@@ -50,7 +50,7 @@ def clf_template() -> Classificatore:
             img = np.full((200, 200, 3), (40, 120, 30), np.uint8)
             disegna_carta(img, 20, 20, l)
             cv2.imwrite(os.path.join(tmp, f"{l}_t.png"), angolo(img, (20, 20, CW, CH)))
-        yield Classificatore(tmp, classifica_fn=None)
+        yield Classificatore(tmp, classifica_fn=screen_parser._USA_TEMPLATE)
 
 
 def test_contratto_estrai_crops_tavolo_da_frame_e_da_path(
@@ -115,7 +115,7 @@ def test_pulsante_bianco_ignorato(clf_template: Classificatore) -> None:
 
 
 def test_carta_non_riconosciuta_blocca_consiglio_errato(clf_template: Classificatore) -> None:
-    clf_parziale = Classificatore()
+    clf_parziale = Classificatore(classifica_fn=screen_parser._USA_TEMPLATE)
     clf_parziale.template = [t for t in clf_template.template if t[0] != "6"]
     lettura = leggi_tavolo(crea_tavolo("9", [["10", "6"]]), clf_parziale)
     assert lettura.incerta

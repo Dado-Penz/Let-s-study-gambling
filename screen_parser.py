@@ -54,10 +54,12 @@ def carica_frame(img_path_o_frame: str | os.PathLike[str] | np.ndarray) -> np.nd
 
 
 def maschera_bianco(img: np.ndarray) -> np.ndarray:
-    """Isola le superfici bianche delle carte sul tavolo da gioco."""
+    """Isola le superfici bianche brillanti delle carte, escludendo scritte grigie e cornici sottili."""
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    m = cv2.inRange(hsv, (0, 0, 185), (180, 60, 255))  # poco saturo, molto chiaro
-    return cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    # Le facce delle carte hanno V >= 238 e bassa saturazione; le scritte/linee sul panno sono più grigie
+    m = cv2.inRange(hsv, (0, 0, 238), (180, 35, 255))
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    return cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
 
 
 def _ha_inchiostro(img: np.ndarray, x: int, y: int, w: int, h: int) -> bool:
@@ -71,34 +73,36 @@ def _ha_inchiostro(img: np.ndarray, x: int, y: int, w: int, h: int) -> bool:
 def _bordi_sinistri(img: np.ndarray, x: int, y: int, w: int, h: int, cw: float) -> list[int]:
     """Trova il bordo sinistro di ogni carta in un blocco di carte sovrapposte a ventaglio."""
     g = cv2.cvtColor(img[y : y + h, x : x + w], cv2.COLOR_BGR2GRAY).astype(np.float32)
-    banda = g[int(h * 0.1) : int(h * 0.9)]
+    # Controlliamo quasi tutta l'altezza (0.04..0.96): il bordo vero della carta arriva fino agli
+    # angoli, mentre la cornice interna delle figure (J/Q/K) si ferma prima dell'indice in alto.
+    banda = g[int(h * 0.04) : int(h * 0.96)]
     sx = np.abs(cv2.Sobel(banda, cv2.CV_32F, 1, 0, ksize=3))
-    forte = (sx > 40).mean(axis=0)  # un bordo di carta è una linea verticale lunga
+    forte = (sx > 40).mean(axis=0)
     bordi = [0]
-    min_dist = cw * 0.12
+    min_dist = cw * 0.28  # una carta sovrapposta lascia scoperto almeno ~30% della larghezza
     for cx in np.argsort(-forte):
-        if forte[cx] < 0.5:
+        if forte[cx] < 0.92:
             break
         if cx > w - cw * 0.85 + min_dist:  # oltre l'ultima carta
             continue
         if all(abs(int(cx) - b) > min_dist for b in bordi):
             bordi.append(int(cx))
-    ultimo = int(w - cw)
+    ultimo = int(round(w - cw))
     if ultimo > 0 and all(abs(ultimo - b) > min_dist for b in bordi):
         bordi.append(ultimo)
     return sorted(x + b for b in bordi)
 
 
-def trova_carte(img: np.ndarray, area_min: float = 0.002) -> list[tuple[int, int, int, int]]:
+def trova_carte(img: np.ndarray, area_min: float = 0.004) -> list[tuple[int, int, int, int]]:
     """Individua tutte le carte scoperte nel frame come bounding box (x, y, w, h)."""
     H, W = img.shape[:2]
     cnts, _ = cv2.findContours(maschera_bianco(img), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     candidati: list[tuple[int, int, int, int]] = []
     for c in cnts:
         x, y, w, h = cv2.boundingRect(c)
-        if w * h < area_min * W * H or h < 25 or h > 0.9 * H:
+        if w * h < area_min * W * H or h < max(45, int(0.12 * H)) or h > 0.9 * H:
             continue
-        if cv2.contourArea(c) < 0.6 * w * h:  # le carte sono rettangoli pieni
+        if cv2.contourArea(c) < 0.50 * w * h:  # le carte sono rettangoli pieni (scarta fiches/archi)
             continue
         if not _ha_inchiostro(img, x, y, w, h):
             continue
@@ -228,6 +232,9 @@ def _carica_classifica_p1() -> Callable[[np.ndarray], str] | None:
     return None
 
 
+_USA_TEMPLATE = object()
+
+
 class Classificatore:
     """Wrapper per l'overlay: usa Persona 1 (`classifica`) o fallback template matching."""
 
@@ -236,9 +243,12 @@ class Classificatore:
         cartella_template: str | os.PathLike[str] | None = None,
         soglia: float = 0.78,
         margine: float = 0.08,
-        classifica_fn: Callable[[np.ndarray], str] | None = None,
+        classifica_fn: Any = None,
     ):
-        self.f = classifica_fn if classifica_fn is not None else _carica_classifica_p1()
+        if classifica_fn is _USA_TEMPLATE:
+            self.f = None
+        else:
+            self.f = classifica_fn if classifica_fn is not None else _carica_classifica_p1()
         self.soglia, self.margine = soglia, margine
         self.template: list[tuple[str, np.ndarray]] = []
         if cartella_template:
