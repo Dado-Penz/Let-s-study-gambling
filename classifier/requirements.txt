@@ -1,0 +1,8 @@
+# Classificatore delle carte (Persona 1)
+tensorflow>=2.15
+numpy
+pandas
+matplotlib
+scikit-learn
+pillow
+kagglehub
