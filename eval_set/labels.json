@@ -1,9 +1,271 @@
 {
   "regole_tavolo": {
-    "gioco": "DA COMPILARE (nome sito/app online concordato con P3)",
+    "gioco": "Blackjack Online (3:2, S17)",
     "mazzi": 6,
     "banco_pesca_soft17": false,
     "raddoppio_dopo_split": true
   },
-  "campioni": []
+  "campioni": [
+    {
+      "id": "hand_00",
+      "immagine": "images/Hand_0.png",
+      "carte_giocatore": ["7", "10"],
+      "carta_banco": "5",
+      "mossa_corretta": "Stand",
+      "categoria": "hard",
+      "note": ""
+    },
+    {
+      "id": "hand_01",
+      "immagine": "images/Hand_1.png",
+      "carte_giocatore": ["10", "10"],
+      "carta_banco": "10",
+      "mossa_corretta": "Stand",
+      "categoria": "pair",
+      "note": "Q, K vs J"
+    },
+    {
+      "id": "hand_02",
+      "immagine": "images/Hand_2.png",
+      "carte_giocatore": ["3", "4"],
+      "carta_banco": "2",
+      "mossa_corretta": "Hit",
+      "categoria": "hard",
+      "note": ""
+    },
+    {
+      "id": "hand_03",
+      "immagine": "images/Hand_3.png",
+      "carte_giocatore": ["7", "4"],
+      "carta_banco": "8",
+      "mossa_corretta": "Double",
+      "categoria": "hard",
+      "note": ""
+    },
+    {
+      "id": "hand_04",
+      "immagine": "images/Hand_4.png",
+      "carte_giocatore": ["5", "10"],
+      "carta_banco": "10",
+      "mossa_corretta": "Hit",
+      "categoria": "hard",
+      "note": "5, 10 vs Q"
+    },
+    {
+      "id": "hand_05",
+      "immagine": "images/Hand_5.png",
+      "carte_giocatore": ["10", "10"],
+      "carta_banco": "10",
+      "mossa_corretta": "Stand",
+      "categoria": "pair",
+      "note": "K, K vs Q"
+    },
+    {
+      "id": "hand_06",
+      "immagine": "images/Hand_6.png",
+      "carte_giocatore": ["A", "2"],
+      "carta_banco": "A",
+      "mossa_corretta": "Hit",
+      "categoria": "soft",
+      "note": ""
+    },
+    {
+      "id": "hand_07",
+      "immagine": "images/Hand_7.png",
+      "carte_giocatore": ["10", "5"],
+      "carta_banco": "6",
+      "mossa_corretta": "Stand",
+      "categoria": "hard",
+      "note": "Q, 5 vs 6"
+    },
+    {
+      "id": "hand_08",
+      "immagine": "images/Hand_8.png",
+      "carte_giocatore": ["2", "4"],
+      "carta_banco": "3",
+      "mossa_corretta": "Hit",
+      "categoria": "hard",
+      "note": ""
+    },
+    {
+      "id": "hand_09",
+      "immagine": "images/Hand_9.png",
+      "carte_giocatore": ["6", "5"],
+      "carta_banco": "8",
+      "mossa_corretta": "Double",
+      "categoria": "hard",
+      "note": ""
+    },
+    {
+      "id": "hand_10",
+      "immagine": "images/Hand_10.png",
+      "carte_giocatore": ["10", "8"],
+      "carta_banco": "2",
+      "mossa_corretta": "Stand",
+      "categoria": "hard",
+      "note": "Q, 8 vs 2"
+    },
+    {
+      "id": "hand_11",
+      "immagine": "images/Hand_11.png",
+      "carte_giocatore": ["A", "A"],
+      "carta_banco": "8",
+      "mossa_corretta": "Split",
+      "categoria": "pair",
+      "note": ""
+    },
+    {
+      "id": "hand_12",
+      "immagine": "images/Hand_12.png",
+      "carte_giocatore": ["3", "5"],
+      "carta_banco": "10",
+      "mossa_corretta": "Hit",
+      "categoria": "hard",
+      "note": "3, 5 vs K"
+    },
+    {
+      "id": "hand_13",
+      "immagine": "images/Hand_13.png",
+      "carte_giocatore": ["3", "3"],
+      "carta_banco": "2",
+      "mossa_corretta": "Split",
+      "categoria": "pair",
+      "note": ""
+    },
+    {
+      "id": "hand_14",
+      "immagine": "images/Hand_14.png",
+      "carte_giocatore": ["6", "9"],
+      "carta_banco": "7",
+      "mossa_corretta": "Hit",
+      "categoria": "hard",
+      "note": ""
+    },
+    {
+      "id": "hand_15",
+      "immagine": "images/Hand_15.png",
+      "carte_giocatore": ["4", "A"],
+      "carta_banco": "2",
+      "mossa_corretta": "Hit",
+      "categoria": "soft",
+      "note": ""
+    },
+    {
+      "id": "hand_16",
+      "immagine": "images/Hand_16.png",
+      "carte_giocatore": ["9", "5"],
+      "carta_banco": "10",
+      "mossa_corretta": "Hit",
+      "categoria": "hard",
+      "note": "9, 5 vs K"
+    },
+    {
+      "id": "hand_17",
+      "immagine": "images/Hand_17.png",
+      "carte_giocatore": ["10", "4"],
+      "carta_banco": "2",
+      "mossa_corretta": "Stand",
+      "categoria": "hard",
+      "note": ""
+    },
+    {
+      "id": "hand_18",
+      "immagine": "images/Hand_18.png",
+      "carte_giocatore": ["10", "3"],
+      "carta_banco": "7",
+      "mossa_corretta": "Hit",
+      "categoria": "hard",
+      "note": "Q, 3 vs 7"
+    },
+    {
+      "id": "hand_19",
+      "immagine": "images/Hand_19.png",
+      "carte_giocatore": ["10", "9"],
+      "carta_banco": "3",
+      "mossa_corretta": "Stand",
+      "categoria": "hard",
+      "note": "Q, 9 vs 3"
+    },
+    {
+      "id": "hand_20",
+      "immagine": "images/Hand_20.png",
+      "carte_giocatore": ["10", "9"],
+      "carta_banco": "10",
+      "mossa_corretta": "Stand",
+      "categoria": "hard",
+      "note": "Q, 9 vs Q"
+    },
+    {
+      "id": "hand_21",
+      "immagine": "images/Hand_21.png",
+      "carte_giocatore": ["2", "A"],
+      "carta_banco": "8",
+      "mossa_corretta": "Hit",
+      "categoria": "soft",
+      "note": ""
+    },
+    {
+      "id": "hand_22",
+      "immagine": "images/Hand_22.png",
+      "carte_giocatore": ["3", "2", "10"],
+      "carta_banco": "10",
+      "mossa_corretta": "Hit",
+      "categoria": "3_plus",
+      "note": "3, 2, Q vs 10"
+    },
+    {
+      "id": "hand_23",
+      "immagine": "images/Hand_23.png",
+      "carte_giocatore": ["3", "2", "10", "5"],
+      "carta_banco": "10",
+      "mossa_corretta": "Stand",
+      "categoria": "3_plus",
+      "note": "3, 2, Q, 5 (seconda riga) vs 10"
+    },
+    {
+      "id": "hand_24",
+      "immagine": "images/Hand_24.png",
+      "carte_giocatore": ["8", "6"],
+      "carta_banco": "4",
+      "mossa_corretta": "Stand",
+      "categoria": "hard",
+      "note": ""
+    },
+    {
+      "id": "hand_25",
+      "immagine": "images/Hand_25.png",
+      "carte_giocatore": ["8", "6", "5"],
+      "carta_banco": "4",
+      "mossa_corretta": "Stand",
+      "categoria": "3_plus",
+      "note": ""
+    },
+    {
+      "id": "hand_26",
+      "immagine": "images/Hand_26.png",
+      "carte_giocatore": ["4", "10", "4"],
+      "carta_banco": "10",
+      "mossa_corretta": "Stand",
+      "categoria": "3_plus",
+      "note": "4, K, 4 vs 10"
+    },
+    {
+      "id": "hand_27",
+      "immagine": "images/Hand_27.png",
+      "carte_giocatore": ["3", "10", "6"],
+      "carta_banco": "4",
+      "mossa_corretta": "Stand",
+      "categoria": "3_plus",
+      "note": "3, K, 6 vs 4"
+    },
+    {
+      "id": "hand_28",
+      "immagine": "images/Hand_28.png",
+      "carte_giocatore": ["10", "9"],
+      "carta_banco": "10",
+      "mossa_corretta": "Stand",
+      "categoria": "hard",
+      "note": "K, 9 vs J"
+    }
+  ]
 }
