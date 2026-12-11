@@ -96,7 +96,8 @@ def _bordi_sinistri(img: np.ndarray, x: int, y: int, w: int, h: int, cw: float) 
 def trova_carte(img: np.ndarray, area_min: float = 0.004) -> list[tuple[int, int, int, int]]:
     """Individua tutte le carte scoperte nel frame come bounding box (x, y, w, h)."""
     H, W = img.shape[:2]
-    cnts, _ = cv2.findContours(maschera_bianco(img), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    mask = maschera_bianco(img)
+    cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     candidati: list[tuple[int, int, int, int]] = []
     for c in cnts:
         x, y, w, h = cv2.boundingRect(c)
@@ -113,9 +114,13 @@ def trova_carte(img: np.ndarray, area_min: float = 0.004) -> list[tuple[int, int
 
     # Tutte le carte hanno circa la stessa altezza: scarta pulsanti/scritte fuori misura
     h_rif = float(np.median([b[3] for b in candidati]))
+    candidati = [b for b in candidati if 0.7 * h_rif <= b[3] <= 1.3 * h_rif]
+    # Altezza di una carta: il blocco più basso (un blocco su due righe è più alto)
+    h_carta = min(b[3] for b in candidati)
     carte: list[tuple[int, int, int, int]] = []
     for x, y, w, h in candidati:
-        if not 0.7 * h_rif <= h <= 1.3 * h_rif:
+        if h > 1.2 * h_carta:  # dalla 4a carta il gioco va su una seconda riga più in basso
+            carte += _due_righe(img, mask, x, y, w, h, h_carta)
             continue
         r = w / h
         cw = ASPETTO * h
@@ -127,12 +132,50 @@ def trova_carte(img: np.ndarray, area_min: float = 0.004) -> list[tuple[int, int
     return carte
 
 
+def _due_righe(
+    img: np.ndarray, mask: np.ndarray, x: int, y: int, w: int, h: int, hc: int
+) -> list[tuple[int, int, int, int]]:
+    """Blocco di carte su due righe (la seconda riga è più in basso e copre la prima).
+
+    Ogni riga è un ventaglio a sé. Per la prima riga i bordi si cercano solo nella
+    striscia in alto che la seconda riga non copre.
+    """
+    cw = ASPETTO * hc
+    y2 = y + h - hc  # bordo superiore della seconda riga
+    carte: list[tuple[int, int, int, int]] = []
+    for alto, alt_visibile, righe in [
+        (y, y2 - y, slice(y, y + int(0.2 * hc))),  # prima riga
+        (y2, hc, slice(y + h - int(0.2 * hc), y + h)),  # seconda riga
+    ]:
+        colonne = np.where(mask[righe, x : x + w].any(axis=0))[0]
+        if colonne.size == 0:
+            continue
+        xa, xb = x + int(colonne[0]), x + int(colonne[-1]) + 1
+        if xb - xa <= 0.95 * hc:  # una carta sola
+            carte.append((xa, alto, xb - xa, hc))
+            continue
+        for xs in _bordi_sinistri(img, xa, alto, xb - xa, alt_visibile, cw):
+            carte.append((xs, alto, int(min(cw, xb - xs)), hc))
+    return carte
+
+
 def separa(
     carte: list[tuple[int, int, int, int]], H: int
 ) -> tuple[list[tuple[int, int, int, int]], list[tuple[int, int, int, int]]]:
-    """Separa le carte del banco (metà superiore) da quelle del giocatore (metà inferiore)."""
-    banco = sorted([c for c in carte if c[1] + c[3] / 2 < H / 2], key=lambda c: c[0])
-    giocatore = sorted([c for c in carte if c[1] + c[3] / 2 >= H / 2], key=lambda c: c[0])
+    """Separa le carte del banco (metà superiore) da quelle del giocatore (metà inferiore).
+
+    Ordine: per riga, poi da sinistra a destra (= ordine in cui sono state date le carte,
+    anche quando la 4a carta va su una seconda riga).
+    """
+
+    def ordina(lista: list[tuple[int, int, int, int]]) -> list[tuple[int, int, int, int]]:
+        if not lista:
+            return lista
+        y0 = min(c[1] for c in lista)
+        return sorted(lista, key=lambda c: (round((c[1] - y0) / (0.25 * c[3])), c[0]))
+
+    banco = ordina([c for c in carte if c[1] + c[3] / 2 < H / 2])
+    giocatore = ordina([c for c in carte if c[1] + c[3] / 2 >= H / 2])
     return banco, giocatore
 
 

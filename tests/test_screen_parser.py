@@ -109,6 +109,17 @@ def test_split_due_mani_separate(clf_template: Classificatore) -> None:
     assert [r["mossa"] for _, r in table_eye.consigli(lettura)] == ["Double", "Stand"]
 
 
+def test_quarta_carta_su_seconda_riga(clf_template: Classificatore) -> None:
+    """Dalla 4a carta il gioco mette le carte su una seconda riga più in basso (eval_set hand_23)."""
+    img = crea_tavolo("9", [])
+    for i, l in enumerate(["3", "2", "10"]):
+        disegna_carta(img, 150 + i * 35, 360, l)
+    disegna_carta(img, 120, 420, "5")  # copre in basso a sinistra le prime due carte
+    lettura = leggi_tavolo(img, clf_template)
+    assert lettura.mani == [["3", "2", "10", "5"]]  # nell'ordine in cui sono state date
+    assert lettura.banco == "9"
+
+
 def test_pulsante_bianco_ignorato(clf_template: Classificatore) -> None:
     lettura = leggi_tavolo(crea_tavolo("9", [["10", "6"]], bottone=True), clf_template)
     assert lettura.mani == [["10", "6"]]
