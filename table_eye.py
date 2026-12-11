@@ -61,6 +61,17 @@ def _carica_ev_p2() -> Callable[..., Any] | None:
 _EV_FN = _carica_ev_p2()
 
 
+def testo_vantaggio_banco(regole: Regole = REGOLE_DEFAULT) -> str:
+    """Frase per l'overlay: quanto vince il banco anche seguendo i consigli (da ev.py)."""
+    try:
+        from ev import vantaggio_banco
+
+        perc = f"{vantaggio_banco(regole) * 100:.2f}".replace(".", ",")
+        return f"Anche seguendo i consigli il banco vince: in media {perc} € ogni 100 € puntati"
+    except Exception:
+        return "Anche con la strategia perfetta il banco vince (~0,5%)"
+
+
 def spiegazione_mossa(
     carte_giocatore: list[str],
     carta_banco: str,
@@ -235,10 +246,11 @@ class Overlay:
         )
         self.l_nota = tk.Label(
             self.root,
-            text="Anche con la strategia perfetta il banco vince (~0,5%)",
+            text=testo_vantaggio_banco(regole),
             fg="#888",
             bg=bg,
             font=("Segoe UI", 8),
+            wraplength=L - 20,
         )
         for w in (self.l_carte, self.l_mossa, self.l_ev, self.l_spieg):
             w.pack(pady=3)
@@ -264,7 +276,7 @@ class Overlay:
                 text=NOMI.get(r["mossa"], r["mossa"]), fg=COLORI.get(r["mossa"], "white")
             )
             self.l_ev.config(
-                text=f"EV: {r['ev']:+.3f} per unità puntata" if r.get("ev") is not None else "EV: in attesa tabella P2"
+                text=f"EV: {r['ev']:+.3f} per unità puntata" if r.get("ev") is not None else "EV: non disponibile"
             )
             self.l_spieg.config(text=r["spiegazione"])
         else:  # dopo uno Split: un consiglio per mano
@@ -361,6 +373,7 @@ def main() -> None:
         print("Giocatore:", lettura.mani, " Banco:", lettura.banco)
         for m, r in consigli(lettura):
             print(" ", m, "->", r)
+        print(testo_vantaggio_banco())
         cv2.imshow("Table Eye debug (premi un tasto)", disegna_debug(img, lettura))
         cv2.waitKey(0)
         return
