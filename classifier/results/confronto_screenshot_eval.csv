@@ -1,0 +1,4 @@
+modello,accuracy,n_carte
+baseline_sempre_10,0.275,80
+modello_base,0.95,80
+modello_augmentation,0.9625,80

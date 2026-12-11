@@ -1,0 +1,5 @@
+versione,carte_giuste,mosse_giuste,carte_tot,mosse_tot,accuracy_carte,accuracy_mossa
+baseline (sempre 10 / Stand),27,14,93,29,0.2903,0.4828
+ritaglio iniziale,71,14,93,29,0.7634,0.4828
+ritaglio di Vlad (main 15:51),89,28,93,29,0.957,0.9655
+ritaglio di Vlad + PR #3,93,29,93,29,1.0,1.0
