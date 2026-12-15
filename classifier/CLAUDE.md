@@ -100,9 +100,16 @@ data/                  # solo in locale / su Colab, MAI nel repo
 - [x] Baseline + modello base + modello con augmentation addestrati su Colab T4 (`train.ipynb`, ~8 minuti in totale)
 - [x] Modelli in `models/` (9,7 MB l'uno → possono stare nel repo) + `labels.json`; risultati in `classifier/results/`
 - [x] `classifica()` provata in locale (Windows, TF 2.22) col modello vero su angoli di carte Kaggle: 7/7 giuste, l'immagine rovinata del dataset → "?"
-- [ ] Valutazione sugli screenshot `eval/` di Persona 4 + scelta definitiva di `SOGLIA_CONFIDENZA` (ora 0.60, provvisoria)
-- [ ] `classifica()` provata su uno screenshot vero del gioco col ritaglio di Persona 3, poi consegnata
-- [ ] Risultati per le slide consegnati a Persona 4
+- [x] Valutazione sugli screenshot veri (`eval_set/` di Davide, 29 mani): angoli ritagliati con `trova_carte`/`separa`/`angolo` di Vlad in `data/screenshots/eval/<valore>/` (80 carte) + `data/screenshots/eval_non_carta/` (27 pezzi a metà carta). Etichette da `labels.json`; per le 15 mani con ritagli in più carte vere e pezzi separati a occhio.
+- [x] `SOGLIA_CONFIDENZA` **resta 0.60**: sui 93 ritagli della pipeline (ritaglio di Vlad + PR #3) 93 giuste, 0 errori, 0 "?"; con 0.70 una carta giusta diventa "?". (Lo 0.70 serviva solo col ritaglio vecchio, per scartare i pezzi di carta.)
+- [x] `classifica()` provata su screenshot veri del gioco col ritaglio di Persona 3: `evaluate.py` di Davide sul main di Vlad (15:51) → carte 95,7%, mossa 96,6%; con la PR #3 → 100% / 100%
+- [x] PR #3 (`p1/seconda-riga`, mano 23) unita su main da Federico (su sua richiesta, senza review di Vlad)
+- [x] Risultati per le slide: PR #4 (`p1/risultati`) unita su main → `classifier/results/RIASSUNTO_SLIDE.md` + file `*_screenshot_eval*`, `pipeline_eval_set.*`, `soglia_pipeline_eval_set.csv`
+- [x] Main finale verificato (scaricato da zero): test 57/57, `evaluate.py` carte 100% (93/93), mossa 100% (29/29)
+- [x] Federico mi ha chiesto di fare tutte le parti. PR #5 (`p1/ev-readme`) unita: `ev.py` (EV esatto, mazzo infinito; vantaggio banco 0,57%, 1,92% con 6:5), overlay con EV e frase sul vantaggio, README con installazione/avvio/risultati, `requirements.txt`, `docs/` (foto overlay), `tests/test_ev.py`. Main riverificato: test 72/72, evaluate 100%/100%.
+- [x] Slide (11) nel deck "Table Eye — presentazione finale": https://claude.ai/artifact/CTa6QwaTRZRRM1MskrtN9t
+- [x] Interfaccia di prova `demo_gui.py` (scritta e collaudata con subagent, PR #6): tema scuro, vista "Dal vivo" (scegli la zona → lettura che parte da sola) e "Prova senza gioco" (29 mani di eval_set + mano finta). `--autotest`: carte 93/93, mosse 29/29, dal vivo Hand_23 giusta.
+- [ ] Prova dal vivo con il gioco vero: sul blackjack del Washington Post (games.washingtonpost.com) il ritaglio sbaglia (dorso del banco a sinistra letto come carta, carte storte e molto sovrapposte → trova 1 carta su 2). Registrate 30 foto del tavolo per adattarlo (solo in locale). Un metodo generico "dai simboli dell'angolo" provato: 9/29 su eval_set → scartato.
 
 ### Risultati sul test Kaggle (260 angoli di carta, immagini "pulite")
 | Modello | Accuracy |
@@ -114,3 +121,18 @@ data/                  # solo in locale / su Colab, MAI nel repo
 - Classi più deboli (modello con augmentation): 9 (65%) e 10 (86%). Errori più frequenti: 10→4 (5 volte), 10→8 (3).
 - Soglia sul test Kaggle (modello con augmentation): con 0.60 si accetta il 95% delle carte con il 92% di accuracy; con 0.80 l'88% con il 96%.
 - Sul test Kaggle "pulito" l'augmentation non aiuta (anzi -1%): serve per gli screenshot dello schermo, quindi il confronto che conta è su `eval/`.
+
+### Risultati sugli screenshot veri del gioco (80 angoli da 26 mani di `eval_set/`)
+| Modello | Accuracy |
+|---|---|
+| Baseline "sempre 10" | 27,5% |
+| Modello base (senza augmentation) | 95,0% |
+| Modello + augmentation "da schermo" | **96,2%** |
+
+- Sugli screenshot l'augmentation aiuta (+1,2%): il modello base sbaglia 3 figure (10→2), quello con augmentation no.
+- Errori del modello con augmentation: 9→2 (conf. 0,91), 9→2 (0,55), 7→5 (0,64; ritaglio del banco tagliato).
+- Soglia (`classifier/results/soglia_screenshot_eval_con_non_carte.csv`): con 0.70 nessuna carta giusta persa, 1 errore che passa, 19/27 pezzi non-carta scartati con "?" (con 0.60: 2 errori, 12/27). Scelta sugli stessi dati della valutazione → numeri ottimistici, da dire nelle slide.
+- **Vlad ha corretto il ritaglio su main alle 15:51** (soglie della maschera bianca e dei bordi, fixture dei test sistemata): test 56/56 anche con `classifier/`, pipeline carte 95,7% (89/93), mossa 96,55% (28/29). Unico errore: hand_23 (4a carta su una seconda riga → trova 2 carte invece di 4). → **PR #3 (branch `p1/seconda-riga`, aperta da Federico per Vlad)**: aggiunge `_due_righe` + ordine per riga in `separa` + 1 test; test 57/57, evaluate.py carte 100% (93/93), mossa 100% (29/29). Da unire solo se Vlad è d'accordo. Sulle altre 28 mani il classificatore fa 88/88, anche 9 neri e J: con il ritaglio di Vlad vanno bene, con il mio no → il classificatore è sensibile a spostamenti di pochi pixel su 9 e J.
+- **La mia correzione alternativa (prima di vedere quella di Vlad)** (con il permesso di Federico, solo in locale: `proposte/screen_parser.py` + `proposte/screen_parser_ritaglio.patch`, NON nel repo): altezza delle carte dal dorso rosso, bordi sinistri che partono dal bordo superiore, ordine per riga. 93/93 carte trovate, test di Vlad 56/56. Pipeline: carte 94,6%, mossa 93,1%. Con in più ensemble (2 modelli) + TTA (5 spostamenti) e soglia 0.4: carte 100% (93/93), mossa 100% (29/29), ma ~470 ms a carta invece di ~145 e soglia scelta sugli stessi dati → ottimistico.
+- Punti deboli del classificatore con il ritaglio giusto: 9 neri letti come 2, J letti come 3/"?".
+- Prima della correzione, pipeline completa (`evaluate.py` di Davide): carte 76,3%, mossa 48,3% (baseline 29,0% / 48,3%). Il calo è tutto nel ritaglio di `screen_parser`: in 15 mani su 29 le carte sovrapposte vengono tagliate in più pezzi, in 3 mani (23, 26, 27) non trova nessuna carta, il ritaglio del banco è spostato in alto a sinistra. Nelle 11 mani col conteggio giusto: 33/33 carte.
