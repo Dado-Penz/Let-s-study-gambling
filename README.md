@@ -29,12 +29,21 @@ pip install -r requirements.txt
 Il modello è già nel repo (`models/card_classifier.keras`, 9,7 MB).
 
 ## Avvio della demo
+Il modo più comodo è l'interfaccia di prova:
+```bash
+python demo_gui.py
+```
+- **Dal vivo**: "Scegli la zona del gioco" (trascina un rettangolo sul tavolo verde e premi INVIO), poi la lettura parte da sola e a destra compaiono carte lette, mossa consigliata ed EV.
+- **Prova senza gioco**: le 29 mani di `eval_set/` con le carte attese, "Prova tutte le 29 mani" e la "mano finta" (uno screenshot a grandezza vera da usare come zona dal vivo, senza aprire il gioco).
+- `python demo_gui.py --autotest` prova tutto da solo (29 mani + lettura dal vivo della mano finta) ed esce con 0 se va bene.
+
+In alternativa, solo l'overlay accanto al gioco:
 1. Apri il gioco di blackjack nel browser, con lo zoom al 100%.
 2. Scegli la zona del tavolo (solo il tavolo verde con le carte, senza i pulsanti):
    ```bash
    python table_eye.py --seleziona
    ```
-   La zona viene salvata in `config.json`. Le volte successive basta `python table_eye.py`.
+   La zona viene salvata in `config.json` (la stessa usata da `demo_gui.py`). Le volte successive basta `python table_eye.py`.
 3. Gioca: quando le carte restano ferme per qualche frame l'overlay mostra la mossa consigliata.
 
 Altri comandi utili:
@@ -74,7 +83,7 @@ Sui 29 screenshot di `eval_set/` (93 carte), con `evaluate.py`:
 - **Valutazione:** `eval_set/` (29 mani annotate) + `evaluate.py` (accuracy carte + accuracy mossa contro la baseline).
 
 ## Limiti
-- Funziona con un solo gioco online (quello di `eval_set/`): un altro gioco con carte o tavolo diversi richiede di rivedere il ritaglio e probabilmente un fine-tuning del classificatore.
+- Funziona con un solo gioco online (quello di `eval_set/`): un altro gioco con carte o tavolo diversi richiede di rivedere il ritaglio e probabilmente un fine-tuning del classificatore. Esempio: sul blackjack del Washington Post (carta coperta del banco a sinistra, carte storte e molto sovrapposte) il ritaglio legge il dorso come una carta e trova una carta sola su due.
 - Il calcolo dell'EV usa il "mazzo infinito" (ogni carta ha sempre la stessa probabilità) e non conta il ri-split: con 6 mazzi i numeri cambiano di pochi centesimi di punto.
 - Leggere una mano richiede 0,4–0,7 secondi su CPU: il consiglio arriva con un piccolo ritardo.
 
